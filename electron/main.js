@@ -7,7 +7,7 @@ import { exec } from 'child_process';
 import { Store } from './db/store.js';
 import { scanLibrary } from './scanner/scanner.js';
 import { generateThumbnail, pauseThumbnails, resumeThumbnails } from './scanner/thumbnails.js';
-import { startStreamServer, setPhoneMode, getPhoneModeStatus, getLanIp } from './streaming/stream-server.js';
+import { startStreamServer, setPhoneMode, getPhoneModeStatus, getLanIp, setOnProgressUpdateCallback } from './streaming/stream-server.js';
 import { previewGenerator, hasPreviewFrames } from './scanner/preview-generator.js';
 import { discordRPC } from './rpc/discord-rpc.js';
 
@@ -465,6 +465,14 @@ app.whenReady().then(() => {
 
   // Start local streaming server
   streamServer = startStreamServer(39281);
+  setOnProgressUpdateCallback((filePath, progress) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('progress:update', { filePath, progress });
+    }
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.webContents.send('progress:update', { filePath, progress });
+    }
+  });
   const initialSettings = Store.getSettings();
   if (initialSettings.phoneModeEnabled) {
     enablePowerBlocker();

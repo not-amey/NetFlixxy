@@ -2045,6 +2045,25 @@ export function renderPlayerHtml(mediaItem, initialProgress = 0, details = {}, n
       currentSubtitleIndex = index;
       closeSubMenu();
 
+      // Remember series subtitle preference if this is a series
+      if (MEDIA_ITEM.seriesId || MEDIA_ITEM.seriesTitle) {
+        const sKey = 'netflixxy_series_sub_' + (MEDIA_ITEM.seriesId || MEDIA_ITEM.seriesTitle);
+        try {
+          if (index === -1) {
+            localStorage.setItem(sKey, JSON.stringify({ off: true }));
+          } else {
+            const chosen = MEDIA_ITEM.subtitleTracks && MEDIA_ITEM.subtitleTracks[index];
+            if (chosen) {
+              localStorage.setItem(sKey, JSON.stringify({
+                off: false,
+                language: (chosen.language || '').toLowerCase().trim(),
+                label: (chosen.label || '').trim()
+              }));
+            }
+          }
+        } catch {}
+      }
+
       // Disable any existing text tracks
       for (let i = 0; i < video.textTracks.length; i++) {
         video.textTracks[i].mode = 'disabled';
@@ -2079,6 +2098,34 @@ export function renderPlayerHtml(mediaItem, initialProgress = 0, details = {}, n
         track.track.mode = 'showing';
       });
     };
+
+    // Auto-apply remembered series subtitle preference if available; otherwise disabled (Off)
+    if (MEDIA_ITEM.seriesId || MEDIA_ITEM.seriesTitle) {
+      try {
+        const sKey = 'netflixxy_series_sub_' + (MEDIA_ITEM.seriesId || MEDIA_ITEM.seriesTitle);
+        const raw = localStorage.getItem(sKey);
+        if (raw) {
+          const pref = JSON.parse(raw);
+          if (pref && !pref.off && (pref.language || pref.label)) {
+            const tracks = MEDIA_ITEM.subtitleTracks || [];
+            const idx = tracks.findIndex(t => {
+              const subLang = (t.language || '').toLowerCase().trim();
+              const prefLang = (pref.language || '').toLowerCase().trim();
+              if (subLang && prefLang && subLang !== 'und' && prefLang !== 'und') {
+                if (subLang === prefLang || subLang.slice(0, 2) === prefLang.slice(0, 2)) return true;
+              }
+              const subLabel = (t.label || '').toLowerCase().trim();
+              const prefLabel = (pref.label || '').toLowerCase().trim();
+              if (subLabel && prefLabel && (subLabel === prefLabel || subLabel.includes(prefLabel) || prefLabel.includes(subLabel))) return true;
+              return false;
+            });
+            if (idx >= 0) {
+              selectSubTrack(idx);
+            }
+          }
+        }
+      } catch {}
+    }
 
     // Initialize Playback
     const resumeSec = MEDIA_ITEM.initialProgress || 0;

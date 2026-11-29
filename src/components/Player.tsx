@@ -25,6 +25,7 @@ import { VolumeIcon } from './VolumeIcon';
 import { CenterPopup, CenterPopupRef } from './CenterPopup';
 import { useMediaPlayer, formatMediaTime, formatSkipDelta } from '../hooks/useMediaPlayer';
 import { MediaItem, SeriesItem, EpisodeItem, WatchProgress } from '../types/media';
+import { getSeriesSubtitlePref, saveSeriesSubtitlePref, matchesSubtitlePreference } from '../utils/subtitles';
 
 interface MemoizedEpisodeListProps {
   episodes: EpisodeItem[];
@@ -600,6 +601,48 @@ export const Player: React.FC<PlayerProps> = ({
     onClose();
   }, [currentFilePath, duration, onClose, onUpdateProgress]);
 
+  // Ensure progress is always saved on unmount even if player is closed unexpectedly
+  const currentFilePathRef = useRef(currentFilePath);
+  currentFilePathRef.current = currentFilePath;
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+
+  useEffect(() => {
+    return () => {
+      const path = currentFilePathRef.current;
+      const vid = videoRef.current;
+      if (vid && path) {
+        const cur = vid.currentTime;
+        const dur = durationRef.current > 0 ? durationRef.current : (vid.duration || 0);
+        if (dur > 0 && cur > 0) {
+          onUpdateProgress(path, cur, dur);
+        }
+      }
+    };
+  }, [onUpdateProgress]);
+
+  const handleSelectSubtitle = useCallback((subId: string) => {
+    setSelectedSubId(subId);
+    if (isSeries) {
+      const seriesId = item.id || item.title;
+      if (seriesId) {
+        if (subId === 'off') {
+          saveSeriesSubtitlePref(seriesId, { off: true });
+        } else {
+          const chosen = mediaDetails?.subtitleTracks?.find((t: any) => t.id === subId);
+          if (chosen) {
+            saveSeriesSubtitlePref(seriesId, {
+              off: false,
+              language: (chosen.language || '').toLowerCase().trim(),
+              label: (chosen.label || '').trim(),
+              title: (chosen.title || '').trim()
+            });
+          }
+        }
+      }
+    }
+  }, [isSeries, item, mediaDetails]);
+
   const updateSubDelay = useCallback((newDelay: number) => {
     const rounded = Math.round(newDelay * 10) / 10;
     setSubDelay(rounded);
@@ -781,29 +824,25 @@ export const Player: React.FC<PlayerProps> = ({
         if (details.duration > 0) {
           setDuration(details.duration);
         }
-        // Subtitles: Use forced subtitles by default on every new video load; otherwise off
+        // Subtitles: No forced subtitles by default on everything.
+        // For series: use remembered series subtitle if available; otherwise disabled ('off').
+        // For movies: default to disabled ('off').
         if (lastLoadedFileRef.current !== currentFilePath) {
           lastLoadedFileRef.current = currentFilePath;
-          const forcedSubs = (details.subtitleTracks || []).filter((t: any) =>
-            t.isForced ||
-            /forced/i.test(t.title || '') ||
-            /forced/i.test(t.label || '')
-          );
-
           let defaultSubId = 'off';
-          if (forcedSubs.length > 0) {
-            const currentAudioLang = (details.audioTracks?.[selectedAudioIndex]?.language || '').toLowerCase().trim();
-            const matchLangForced = currentAudioLang
-              ? forcedSubs.find((t: any) => (t.language || '').toLowerCase().trim() === currentAudioLang)
-              : null;
 
-            const engForced = forcedSubs.find((t: any) =>
-              (t.language || '').toLowerCase().startsWith('en') ||
-              /english/i.test(t.label || '')
-            );
-
-            defaultSubId = matchLangForced ? matchLangForced.id : (engForced ? engForced.id : forcedSubs[0].id);
+          if (isSeries) {
+            const seriesId = item.id || item.title;
+            const pref = getSeriesSubtitlePref(seriesId);
+            if (pref && !pref.off) {
+              const tracks = details.subtitleTracks || [];
+              const matched = tracks.find((t: any) => matchesSubtitlePreference(t, pref));
+              if (matched) {
+                defaultSubId = matched.id;
+              }
+            }
           }
+
           setSelectedSubId(defaultSubId);
         }
 
@@ -1983,7 +2022,7 @@ export const Player: React.FC<PlayerProps> = ({
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <button
-                      onClick={() => setSelectedSubId('off')}
+                      onClick={() => handleSelectSubtitle('off')}
                       style={{
                         padding: '10px 14px',
                         borderRadius: '6px',
@@ -2010,7 +2049,7 @@ export const Player: React.FC<PlayerProps> = ({
                         return (
                           <button
                             key={sub.id}
-                            onClick={() => setSelectedSubId(sub.id)}
+                            onClick={() => handleSelectSubtitle(sub.id)}
                             style={{
                               padding: '10px 14px',
                               borderRadius: '6px',

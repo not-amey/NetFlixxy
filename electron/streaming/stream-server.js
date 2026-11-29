@@ -990,6 +990,11 @@ export function setPhoneMode(enabled, port = 8080) {
   return getPhoneModeStatus();
 }
 
+let onProgressUpdateCallback = null;
+export function setOnProgressUpdateCallback(cb) {
+  onProgressUpdateCallback = cb;
+}
+
 /**
  * Start lightweight local streaming and static web server.
  */
@@ -1231,6 +1236,11 @@ async function handleRequest(req, res) {
                 duration: data.duration,
                 completed: data.completed
               });
+              if (onProgressUpdateCallback) {
+                try {
+                  onProgressUpdateCallback(targetPath, saved);
+                } catch {}
+              }
               res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
               res.end(JSON.stringify({ ok: true, progress: saved }));
             } else {

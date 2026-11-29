@@ -130,8 +130,22 @@ export function useLibrary() {
       const unsubscribe = (window as any).electronAPI.onScanProgress((prog: any) => {
         setScanStatus(`${prog.phase || 'Scanning'}: ${prog.currentFile || ''}`);
       });
+
+      let unsubProgress: (() => void) | undefined;
+      if ((window as any).electronAPI?.onProgressUpdate) {
+        unsubProgress = (window as any).electronAPI.onProgressUpdate((data: { filePath: string; progress: any }) => {
+          if (data && data.filePath && data.progress) {
+            setProgressMap(prev => ({
+              ...prev,
+              [data.filePath]: data.progress
+            }));
+          }
+        });
+      }
+
       return () => {
         if (unsubscribe) unsubscribe();
+        if (unsubProgress) unsubProgress();
       };
     }
   }, [loadData]);

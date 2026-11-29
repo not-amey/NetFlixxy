@@ -14,6 +14,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getProgress: (filePath) => ipcRenderer.invoke('progress:get', filePath),
   getAllProgress: () => ipcRenderer.invoke('progress:getAll'),
   saveProgress: (filePath, data) => ipcRenderer.invoke('progress:save', filePath, data),
+  onProgressUpdate: (callback) => {
+    const subscription = (_event, data) => callback(data);
+    ipcRenderer.on('progress:update', subscription);
+    return () => ipcRenderer.removeListener('progress:update', subscription);
+  },
   getWatchedShows: () => ipcRenderer.invoke('watched:getAll'),
   saveWatchedShow: (showData) => ipcRenderer.invoke('watched:save', showData),
   setWatchedRating: (id, rating) => ipcRenderer.invoke('watched:setRating', id, rating),

@@ -13,7 +13,7 @@ import { NetflixNIcon } from './components/NetflixLogo';
 import { WatchedSection } from './components/WatchedSection';
 import { RatingModal } from './components/RatingModal';
 import { MediaItem, SeriesItem, EpisodeItem, WatchedShowItem } from './types/media';
-import { getSeriesResumeEpisode, getAllSeriesEpisodes } from './utils/progress';
+import { getSeriesResumeEpisode, getAllSeriesEpisodes, isEpisodeWatchedCompleted } from './utils/progress';
 
 export default function App() {
   // Check if loaded into mini player window
@@ -70,10 +70,7 @@ export default function App() {
     // Check movies
     library.movies.forEach((m) => {
       const p = progressMap[m.filePath];
-      const isCompleted =
-        p?.completed ||
-        (p && p.percentage >= 95) ||
-        (p && p.duration > 0 && p.currentTime / p.duration >= 0.95);
+      const isCompleted = isEpisodeWatchedCompleted(p);
       if (p && !isCompleted && (p.percentage > 1 || p.currentTime > 5) && !seenIds.has(m.id)) {
         seenIds.add(m.id);
         list.push({ item: m, updatedAt: p.updatedAt || 0 });
@@ -84,24 +81,18 @@ export default function App() {
     const allShows = [...library.series, ...(library.anime || [])];
     allShows.forEach((s) => {
       if (seenIds.has(s.id)) return;
-      // If series is already in Watched vault, do not show in Continue Watching
-      const isAlreadyWatched = watchedShows.some(
-        (w) => w.id === s.id || (w.title && w.title.toLowerCase() === s.title.toLowerCase())
-      );
-      if (isAlreadyWatched) return;
 
       const resumeInfo = getSeriesResumeEpisode(s, progressMap);
       if (resumeInfo.lastUpdatedAt > 0 && resumeInfo.episode) {
-        // If series is completely finished (last episode >= 95%), don't show in continue watching
+        // If all episodes of the series are finished, do not show in continue watching
         const allEps = getAllSeriesEpisodes(s);
+        const allFinished = allEps.length > 0 && allEps.every((e) => isEpisodeWatchedCompleted(progressMap[e.filePath]));
+        if (allFinished) return;
+
+        // If the final episode has been completed, do not show in continue watching
         const lastEp = allEps[allEps.length - 1];
         const isFinalEp = lastEp && resumeInfo.episode.filePath === lastEp.filePath;
-        const isCompleted =
-          resumeInfo.progress?.completed ||
-          (resumeInfo.progress && resumeInfo.progress.percentage >= 95) ||
-          (resumeInfo.progress &&
-            resumeInfo.progress.duration > 0 &&
-            resumeInfo.progress.currentTime / resumeInfo.progress.duration >= 0.95);
+        const isCompleted = isEpisodeWatchedCompleted(resumeInfo.progress);
         if (isFinalEp && isCompleted) {
           return;
         }
@@ -114,7 +105,7 @@ export default function App() {
     // Sort most recently watched first
     list.sort((a, b) => b.updatedAt - a.updatedAt);
     return list.map((l) => l.item);
-  }, [library, progressMap, watchedShows]);
+  }, [library, progressMap]);
 
   // Search Results
   const searchResults = useMemo(() => {

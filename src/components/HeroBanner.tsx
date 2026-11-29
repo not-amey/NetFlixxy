@@ -14,7 +14,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ items, onPlay, onOpenDet
   const [isHovered, setIsHovered] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const featuredList = items.slice(0, 5);
+  const featuredList = items.slice(0, 7);
 
   // Auto-advance slider every 6.5 seconds when not hovered
   useEffect(() => {

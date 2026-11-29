@@ -48,16 +48,38 @@ export default function App() {
   const [startFromBeginning, setStartFromBeginning] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  // Featured Hero Items for Slider (mix top movies, series, and anime)
+  // Featured Hero Items for Slider (prioritizing Wednesday & Stranger Things, mixed with top movies, series, and anime)
   const featuredItems = useMemo(() => {
     const list: MediaItem[] = [];
-    const movies = [...library.movies];
-    const series = [...library.series];
-    const anime = [...(library.anime || [])];
-    while (list.length < 5 && (movies.length > 0 || series.length > 0 || anime.length > 0)) {
-      if (movies.length > 0) list.push(movies.shift()!);
-      if (series.length > 0 && list.length < 5) list.push(series.shift()!);
-      if (anime.length > 0 && list.length < 5) list.push(anime.shift()!);
+    const allSeries = [...library.series];
+    const allMovies = [...library.movies];
+    const allAnime = [...(library.anime || [])];
+
+    // Priority titles requested for top sliding tiles
+    const priorityKeywords = ['wednesday', 'stranger things'];
+    for (const kw of priorityKeywords) {
+      const sIdx = allSeries.findIndex((s) => s.title.toLowerCase().includes(kw));
+      if (sIdx !== -1) {
+        list.push(allSeries.splice(sIdx, 1)[0]);
+        continue;
+      }
+      const mIdx = allMovies.findIndex((m) => m.title.toLowerCase().includes(kw));
+      if (mIdx !== -1) {
+        list.push(allMovies.splice(mIdx, 1)[0]);
+        continue;
+      }
+      const aIdx = allAnime.findIndex((a) => a.title.toLowerCase().includes(kw));
+      if (aIdx !== -1) {
+        list.push(allAnime.splice(aIdx, 1)[0]);
+        continue;
+      }
+    }
+
+    // Fill remaining slots up to 7 items alternating movies, series, and anime
+    while (list.length < 7 && (allMovies.length > 0 || allSeries.length > 0 || allAnime.length > 0)) {
+      if (allMovies.length > 0 && list.length < 7) list.push(allMovies.shift()!);
+      if (allSeries.length > 0 && list.length < 7) list.push(allSeries.shift()!);
+      if (allAnime.length > 0 && list.length < 7) list.push(allAnime.shift()!);
     }
     return list;
   }, [library]);
